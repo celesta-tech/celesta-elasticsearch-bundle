@@ -1,5 +1,13 @@
 # CLAUDE.md
 
+> Read first: all work in this repository follows the Celesta engineering playbook,
+> https://github.com/celesta-tech/celesta-engineering-playbook — the single source for how we specify,
+> plan, implement, review, release and deploy. Before any task, read that repository and use the skill
+> it provides for the task (for a change: `sdd-spec` → `sdd-split` → `sdd-plan` → `sdd-implement`
+> → `sdd-approve`). Where this file and the playbook disagree, the playbook wins. It is private: read it
+> with the installed plugin or `gh`, not a web fetch. If its skills are missing, install them:
+> `/plugin install celesta-engineering-playbook@celesta-claude-marketplace`.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Commands
