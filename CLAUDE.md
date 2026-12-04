@@ -10,6 +10,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Plans
+
+The plan of a ticket is `.sdd/_plans/<KEY>.md` (for example `.sdd/_plans/CLS-1234.md`), written by the playbook and committed with the pull request it describes. The specification is written in the Jira ticket, not in this repository.
+
 ## Commands
 
 The repo has no Docker setup of its own. Functional tests need a reachable Elasticsearch 7.10 (CI starts one as a
