@@ -40,15 +40,27 @@ final class RetryingHandlerTest extends TestCase
         );
     }
 
-    public function testAResponseOnTheFirstAttemptIsReturnedAsItCameAndNothingIsLogged(): void
+    /**
+     * @dataProvider firstAttemptStatuses
+     */
+    public function testAResponseOnTheFirstAttemptIsReturnedAsItCameAndNothingIsLogged(int $status): void
     {
-        $ok = $this->response(200);
+        $response = $this->response($status);
 
-        $result = $this->send($ok);
+        $result = $this->send($response);
 
-        $this->assertSame($ok, $result);
+        $this->assertSame($response, $result);
         $this->assertCount(1, $this->requests);
         $this->assertSame([], $this->records());
+    }
+
+    public static function firstAttemptStatuses(): array
+    {
+        return [
+            'ok' => [200],
+            'not found' => [404],
+            'unavailable' => [503],
+        ];
     }
 
     /**
@@ -64,12 +76,12 @@ final class RetryingHandlerTest extends TestCase
         $this->assertCount(2, $this->requests);
 
         [$first, $second] = $this->requests;
-        $this->assertArrayNotHasKey('delay', $first['client']);
-        $this->assertArrayNotHasKey(\CURLOPT_DNS_CACHE_TIMEOUT, $first['client']['curl']);
+        $this->assertSame($this->request()['client'], $first['client']);
         $this->assertGreaterThanOrEqual(0, $second['client']['delay']);
         $this->assertLessThanOrEqual(500, $second['client']['delay']);
-        $this->assertSame(0, $second['client']['curl'][\CURLOPT_DNS_CACHE_TIMEOUT]);
-        $this->assertSame('probe', $second['client']['curl'][self::FIRST_CURL_OPTION]);
+        $this->assertSame([\CURLOPT_DNS_CACHE_TIMEOUT => 0, self::FIRST_CURL_OPTION => 'probe'], $second['client']['curl']);
+        $this->assertFalse($second['client']['verify']);
+        $this->assertSame(3, $second['client']['connect_timeout']);
         $this->assertSame($this->withoutClient($first), $this->withoutClient($second));
 
         [$warning, $outcome] = $this->records();
@@ -224,6 +236,15 @@ final class RetryingHandlerTest extends TestCase
         $this->assertEqualsWithDelta(25 - $retry['delay'] / 1000, $retry['timeout'], 1e-9);
     }
 
+    public function testTheRequestsOwnTimeoutIsReplacedByTheRestOfItsBudgetOnTheRetry(): void
+    {
+        $this->sendWithin(10, $this->failure(\CURLE_COULDNT_RESOLVE_HOST, 0.0), $this->response(200));
+
+        $this->assertSame(10, $this->requests[0]['client']['timeout']);
+        $retry = $this->requests[1]['client'];
+        $this->assertEqualsWithDelta(10 - $retry['delay'] / 1000, $retry['timeout'], 1e-9);
+    }
+
     public function testAFailureWithoutTransferStatsIsLoggedWithoutAnAttemptTime(): void
     {
         $failure = $this->failure(\CURLE_COULDNT_RESOLVE_HOST, 0.0);
@@ -278,7 +299,11 @@ final class RetryingHandlerTest extends TestCase
             'uri' => '/_bulk',
             'body' => '{"index":{}}' . "\n" . '{"a":1}' . "\n",
             'headers' => ['Host' => ['es.example.com:9200'], 'Content-Type' => ['application/json']],
-            'client' => ['curl' => [self::FIRST_CURL_OPTION => 'probe']],
+            'client' => [
+                'curl' => [self::FIRST_CURL_OPTION => 'probe', \CURLOPT_DNS_CACHE_TIMEOUT => 60],
+                'verify' => false,
+                'connect_timeout' => 3,
+            ],
         ];
 
         if (null !== $timeout) {
