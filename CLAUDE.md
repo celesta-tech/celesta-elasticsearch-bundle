@@ -15,14 +15,17 @@ The plan of a ticket is `.sdd/_plans/<KEY>.md` (for example `.sdd/_plans/CLS-123
 ## Commands
 
 The repo has no Docker setup of its own. Functional tests need a reachable Elasticsearch 7.10 (CI starts one as a
-service container) at `ELASTICSEARCH_HOST`; without it they error out.
+service container) at `ELASTICSEARCH_HOST`; without it they error out. `composer install` needs credentials for the
+private Packagist: the `docker run` below mounts the host's `~/.config/composer/auth.json` at composer's home in the
+`php` image, `/root/.composer/auth.json`; `COMPOSER_AUTH` works too.
 
 ```bash
 # Elasticsearch + PHP 8.4 with PCOV, on one network
 docker network create esb
 docker run -d --rm --name esb-es --network esb -e discovery.type=single-node -e xpack.security.enabled=false \
   -e ES_JAVA_OPTS="-Xms512m -Xmx512m" docker.elastic.co/elasticsearch/elasticsearch:7.10.2
-docker run -d --name esb-php --network esb -v "$PWD":/app -w /app -e ELASTICSEARCH_HOST=esb-es:9200 php:8.4-cli sleep infinity
+docker run -d --name esb-php --network esb -v "$PWD":/app -w /app -e ELASTICSEARCH_HOST=esb-es:9200 \
+  -v ~/.config/composer/auth.json:/root/.composer/auth.json:ro php:8.4-cli sleep infinity
 # inside esb-php: install git/unzip, `pecl install pcov && docker-php-ext-enable pcov`, Composer, then
 composer install --ignore-platform-reqs
 
@@ -67,6 +70,9 @@ classmap). It is a fork of ONGR's bundle, published as `lancasters/elasticsearch
   `update`/`remove`, and bulk writes. `bulk()` / `persist()` only queue operations; nothing reaches Elasticsearch until
   `commit()`, which throws `BulkWithErrorsException` when any item fails. `find()` throws
   `Missing404Exception` for a missing ID (segment's tests rely on it), or returns null when the request ignores 404.
+- **Retries:** `IndexService::getClient()` builds the client with `Service/Retry/RetryingHandler` (DNS failures and
+  refused connections are retried), `SimpleConnectionPool` and `setRetries(0)`. The retry logger is
+  `monolog.logger.retry`, a hard reference from `MappingPass`; the test kernel defines it as a `NullLogger`.
 - **Results:** `DocumentIterator` (documents), `ArrayIterator` (arrays, `ArrayAccess`) and `RawIterator` (raw hits)
   share `AbstractResultsIterator`, which pages through scroll results and clears the scroll on destruct.
 - **Commands:** index create/drop/export/import and cache clear (`Command/`), backed by `ExportService` /
