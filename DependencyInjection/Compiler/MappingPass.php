@@ -11,7 +11,6 @@
 
 namespace ONGR\ElasticsearchBundle\DependencyInjection\Compiler;
 
-use LI\MonologHelperBundle\Retry\RetryLogContext;
 use ONGR\ElasticsearchBundle\Annotation\Index;
 use ONGR\ElasticsearchBundle\DependencyInjection\Configuration;
 use ONGR\ElasticsearchBundle\Mapping\Converter;
@@ -112,7 +111,7 @@ class MappingPass implements CompilerPassInterface
                     $converterDefinition,
                     $container->getDefinition('event_dispatcher'),
                     $indexSettings,
-                    new Reference('monolog.logger.' . RetryLogContext::CHANNEL),
+                    new Reference('monolog.logger.retry'),
                     $container->getParameter(Configuration::ONGR_PROFILER_CONFIG)
                         ? $container->getDefinition('ongr.esb.tracer') : null
                 ]);

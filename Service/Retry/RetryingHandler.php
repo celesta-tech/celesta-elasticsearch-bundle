@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace ONGR\ElasticsearchBundle\Service\Retry;
 
 use GuzzleHttp\Ring\Future\CompletedFutureArray;
-use Lancaster\Constants\Network\RetryConstants;
-use LI\MonologHelperBundle\Retry\RetryLogContext;
-use LI\MonologHelperBundle\Retry\RetryOutcome;
-use LI\MonologHelperBundle\Retry\StoppedBy;
 use Psr\Log\LoggerInterface;
 
 final class RetryingHandler
 {
+    private const MAX_ATTEMPTS = 4;
+
+    // The CLS-4157 retry log contract: lancasters/monolog-helper-bundle's RetryLogContext and RetryOutcome messages.
+    private const RETRYING = 'Transient failure; retrying the call.';
+    private const RECOVERED = 'Transient failure; the call recovered.';
+    private const GAVE_UP = 'Transient failure; the call gave up.';
+
     private readonly \Closure $handler;
 
     public function __construct(callable $handler, private readonly LoggerInterface $logger)
@@ -46,15 +49,21 @@ final class RetryingHandler
         $totalTime = $response['transfer_stats']['total_time'] ?? null;
 
         $stoppedBy = match (true) {
-            !\in_array($errno, [\CURLE_COULDNT_RESOLVE_HOST, \CURLE_COULDNT_CONNECT], true) => StoppedBy::NotRetryable,
-            RetryConstants::MAX_ATTEMPTS === $attempt => StoppedBy::MaxAttempts,
-            null === $limit = $budget->nextAttemptLimit((float) $totalTime, $delayMs) => StoppedBy::TimeBudget,
+            !\in_array($errno, [\CURLE_COULDNT_RESOLVE_HOST, \CURLE_COULDNT_CONNECT], true) => 'not_retryable',
+            self::MAX_ATTEMPTS === $attempt => 'max_attempts',
+            null === $limit = $budget->nextAttemptLimit((float) $totalTime, $delayMs) => 'time_budget',
             default => null,
         };
 
         if (null === $stoppedBy) {
-            $attemptMs = null === $totalTime ? null : (int) round($totalTime * 1000);
-            (new RetryLogContext($attempt, RetryConstants::MAX_ATTEMPTS, $attemptMs, $delayMs, $host, $response['error']->getMessage()))->logTo($this->logger);
+            $this->logger->warning(self::RETRYING, [
+                'attempt' => $attempt,
+                'max_attempts' => self::MAX_ATTEMPTS,
+                'attempt_ms' => null === $totalTime ? null : (int) round($totalTime * 1000),
+                'delay_ms' => $delayMs,
+                'host' => $host,
+                'error' => $response['error']->getMessage(),
+            ]);
 
             $request['client'] = [
                 'delay' => $delayMs,
@@ -69,8 +78,16 @@ final class RetryingHandler
             if ($attempt > 1) {
                 $this->recovered($attempt, $startedAt, $host);
             }
-        } elseif ($attempt > 1 || StoppedBy::TimeBudget === $stoppedBy) {
-            RetryOutcome::gaveUp($attempt, RetryConstants::MAX_ATTEMPTS, $this->elapsedMs($startedAt), $host, $stoppedBy, $response['error']->getMessage())->logTo($this->logger);
+        } elseif ($attempt > 1 || 'time_budget' === $stoppedBy) {
+            $this->logger->warning(self::GAVE_UP, [
+                'outcome' => 'gave_up',
+                'attempts' => $attempt,
+                'max_attempts' => self::MAX_ATTEMPTS,
+                'total_ms' => $this->elapsedMs($startedAt),
+                'host' => $host,
+                'stopped_by' => $stoppedBy,
+                'error' => $response['error']->getMessage(),
+            ]);
         }
 
         return $response;
@@ -78,7 +95,13 @@ final class RetryingHandler
 
     private function recovered(int $attempt, int $startedAt, string $host): void
     {
-        RetryOutcome::recovered($attempt, RetryConstants::MAX_ATTEMPTS, $this->elapsedMs($startedAt), $host)->logTo($this->logger);
+        $this->logger->warning(self::RECOVERED, [
+            'outcome' => 'recovered',
+            'attempts' => $attempt,
+            'max_attempts' => self::MAX_ATTEMPTS,
+            'total_ms' => $this->elapsedMs($startedAt),
+            'host' => $host,
+        ]);
     }
 
     private function elapsedMs(int $startedAt): int

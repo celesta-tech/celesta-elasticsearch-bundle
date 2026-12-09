@@ -6,8 +6,6 @@ namespace ONGR\ElasticsearchBundle\Tests\Unit\Service\Retry;
 
 use GuzzleHttp\Ring\Exception\ConnectException;
 use GuzzleHttp\Ring\Future\CompletedFutureArray;
-use LI\MonologHelperBundle\Retry\RetryLogContext;
-use LI\MonologHelperBundle\Retry\RetryOutcome;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use ONGR\ElasticsearchBundle\Service\Retry\RetryingHandler;
@@ -16,6 +14,9 @@ use PHPUnit\Framework\TestCase;
 final class RetryingHandlerTest extends TestCase
 {
     private const FIRST_CURL_OPTION = \CURLOPT_USERAGENT;
+    private const RETRYING = 'Transient failure; retrying the call.';
+    private const RECOVERED = 'Transient failure; the call recovered.';
+    private const GAVE_UP = 'Transient failure; the call gave up.';
 
     /** @var list<array> */
     private array $requests = [];
@@ -85,14 +86,21 @@ final class RetryingHandlerTest extends TestCase
         $this->assertSame($this->withoutClient($first), $this->withoutClient($second));
 
         [$warning, $outcome] = $this->records();
-        $this->assertSame(RetryLogContext::MESSAGE, $warning['message']);
-        $this->assertSame(1, $warning['context']['attempt']);
-        $this->assertSame(4, $warning['context']['max_attempts']);
-        $this->assertSame(123, $warning['context']['attempt_ms']);
-        $this->assertSame($second['client']['delay'], $warning['context']['delay_ms']);
-        $this->assertSame('es.example.com', $warning['context']['host']);
-        $this->assertSame(RetryOutcome::RECOVERED, $outcome['message']);
-        $this->assertSame(2, $outcome['context']['attempts']);
+        $this->assertSame(self::RETRYING, $warning['message']);
+        $this->assertSame('WARNING', $warning['level_name']);
+        $this->assertSame([
+            'attempt' => 1,
+            'max_attempts' => 4,
+            'attempt_ms' => 123,
+            'delay_ms' => $second['client']['delay'],
+            'host' => 'es.example.com',
+            'error' => sprintf('cURL error %d: curl failure', $errno),
+        ], $warning['context']);
+        $this->assertSame(self::RECOVERED, $outcome['message']);
+        $this->assertSame('WARNING', $outcome['level_name']);
+        $this->assertSame(['outcome', 'attempts', 'max_attempts', 'total_ms', 'host'], array_keys($outcome['context']));
+        $this->assertSame(['recovered', 2, 4], [$outcome['context']['outcome'], $outcome['context']['attempts'], $outcome['context']['max_attempts']]);
+        $this->assertIsInt($outcome['context']['total_ms']);
         $this->assertSame('es.example.com', $outcome['context']['host']);
     }
 
@@ -115,16 +123,23 @@ final class RetryingHandlerTest extends TestCase
         $records = $this->records();
         $this->assertCount(4, $records);
         foreach ([500, 1000, 2000] as $index => $ceiling) {
-            $this->assertSame(RetryLogContext::MESSAGE, $records[$index]['message']);
+            $this->assertSame(self::RETRYING, $records[$index]['message']);
             $this->assertSame($index + 1, $records[$index]['context']['attempt']);
             $this->assertSame($this->requests[$index + 1]['client']['delay'], $records[$index]['context']['delay_ms']);
             $this->assertGreaterThanOrEqual(0, $records[$index]['context']['delay_ms']);
             $this->assertLessThanOrEqual($ceiling, $records[$index]['context']['delay_ms']);
         }
-        $this->assertSame(RetryOutcome::GAVE_UP, $records[3]['message']);
+        $this->assertSame(self::GAVE_UP, $records[3]['message']);
         $this->assertSame(4, $records[3]['context']['attempts']);
         $this->assertSame('max_attempts', $records[3]['context']['stopped_by']);
         $this->assertSame($failures[3]['error']->getMessage(), $records[3]['context']['error']);
+        $this->assertSame('WARNING', $records[3]['level_name']);
+        $this->assertSame(
+            ['outcome', 'attempts', 'max_attempts', 'total_ms', 'host', 'stopped_by', 'error'],
+            array_keys($records[3]['context'])
+        );
+        $this->assertSame(['gave_up', 4, 'es.example.com'], [$records[3]['context']['outcome'], $records[3]['context']['max_attempts'], $records[3]['context']['host']]);
+        $this->assertIsInt($records[3]['context']['total_ms']);
     }
 
     /**
@@ -168,7 +183,7 @@ final class RetryingHandlerTest extends TestCase
         $this->assertSame($unavailable, $result);
         $this->assertCount(2, $this->requests);
         [, $outcome] = $this->records();
-        $this->assertSame(RetryOutcome::RECOVERED, $outcome['message']);
+        $this->assertSame(self::RECOVERED, $outcome['message']);
         $this->assertSame(2, $outcome['context']['attempts']);
     }
 
@@ -181,7 +196,7 @@ final class RetryingHandlerTest extends TestCase
         $this->assertSame($timeout, $result);
         $this->assertCount(2, $this->requests);
         [, $outcome] = $this->records();
-        $this->assertSame(RetryOutcome::GAVE_UP, $outcome['message']);
+        $this->assertSame(self::GAVE_UP, $outcome['message']);
         $this->assertSame(2, $outcome['context']['attempts']);
         $this->assertSame('not_retryable', $outcome['context']['stopped_by']);
     }
@@ -194,7 +209,7 @@ final class RetryingHandlerTest extends TestCase
 
         $this->assertSame($timeout, $result);
         [, $outcome] = $this->records();
-        $this->assertSame(RetryOutcome::RECOVERED, $outcome['message']);
+        $this->assertSame(self::RECOVERED, $outcome['message']);
         $this->assertSame(2, $outcome['context']['attempts']);
     }
 
@@ -272,7 +287,7 @@ final class RetryingHandlerTest extends TestCase
     {
         $records = $this->records();
         $this->assertCount(1, $records);
-        $this->assertSame(RetryOutcome::GAVE_UP, $records[0]['message']);
+        $this->assertSame(self::GAVE_UP, $records[0]['message']);
         $this->assertSame(1, $records[0]['context']['attempts']);
         $this->assertSame('time_budget', $records[0]['context']['stopped_by']);
     }

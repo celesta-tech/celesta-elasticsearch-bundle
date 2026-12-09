@@ -15,8 +15,6 @@ use Elasticsearch\Common\Exceptions\Curl\CouldNotResolveHostException;
 use Elasticsearch\Common\Exceptions\Missing404Exception;
 use Elasticsearch\Common\Exceptions\ServerErrorResponseException;
 use GuzzleHttp\Ring\Future\CompletedFutureArray;
-use LI\MonologHelperBundle\Retry\RetryLogContext;
-use LI\MonologHelperBundle\Retry\RetryOutcome;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use ONGR\App\Document\DummyDocument;
@@ -357,11 +355,11 @@ class IndexServiceTest extends AbstractElasticsearchTestCase
             } catch (CouldNotResolveHostException) {
                 $warnings = array_values(array_filter(
                     $handler->getRecords(),
-                    static fn ($record): bool => RetryLogContext::MESSAGE === $record['message']
+                    static fn ($record): bool => 'Transient failure; retrying the call.' === $record['message']
                 ));
                 $outcomes = array_values(array_filter(
                     $handler->getRecords(),
-                    static fn ($record): bool => RetryOutcome::GAVE_UP === $record['message']
+                    static fn ($record): bool => 'Transient failure; the call gave up.' === $record['message']
                 ));
 
                 self::assertCount(3 * $call, $warnings);
