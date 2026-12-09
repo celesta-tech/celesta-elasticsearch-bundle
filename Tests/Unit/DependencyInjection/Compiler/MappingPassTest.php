@@ -20,7 +20,9 @@ use ONGR\ElasticsearchBundle\Mapping\DocumentParser;
 use ONGR\ElasticsearchBundle\Tests\Unit\DependencyInjection\Compiler\Fixture\ZeroReplicas\ZeroReplicasDocument;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\DependencyInjection\Reference;
 
 class MappingPassTest extends TestCase
 {
@@ -85,7 +87,19 @@ class MappingPassTest extends TestCase
         self::assertSame(['es:9200'], $indexSettings->getArgument(4));
         self::assertTrue($indexSettings->getArgument(5));
         self::assertSame('1s', $indexSettings->getArgument(3)['settings']['refresh_interval']);
-        self::assertSame($tracer, $indexService->getArgument(4));
+        self::assertSame($tracer, $indexService->getArgument(5));
+    }
+
+    public function testIndexServiceGetsTheRetryLogger(): void
+    {
+        $container = $this->container(self::FIXTURE_DIR . '/ZeroReplicas');
+
+        (new MappingPass())->process($container);
+
+        $retryLogger = $container->getDefinition(ZeroReplicasDocument::class)->getArgument(4);
+        self::assertInstanceOf(Reference::class, $retryLogger);
+        self::assertSame('monolog.logger.retry', (string) $retryLogger);
+        self::assertSame(ContainerInterface::EXCEPTION_ON_INVALID_REFERENCE, $retryLogger->getInvalidBehavior());
     }
 
     private function container(string $sourceDir, array $indexesOverride = [], bool $profiler = false): ContainerBuilder

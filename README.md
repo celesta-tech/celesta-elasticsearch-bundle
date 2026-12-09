@@ -9,6 +9,7 @@ Celesta's fork of [ONGR's Elasticsearch bundle][1] for Symfony, published as `la
 * Iterates over results as documents, arrays or raw hits.
 * Console commands to create, drop, export and import indexes, and to clear the cache.
 * A profiler panel in the Symfony debug bar with every executed query.
+* Retries a call whose host does not resolve or refuses the connection, up to 4 attempts with backoff, and logs each retry on the `retry` Monolog channel.
 
 ## Requirements
 
@@ -50,9 +51,12 @@ Enable the bundle in `config/bundles.php`:
 
 return [
     // ...
+    Symfony\Bundle\MonologBundle\MonologBundle::class => ['all' => true],
     ONGR\ElasticsearchBundle\ONGRElasticsearchBundle::class => ['all' => true],
 ];
 ```
+
+The bundle logs retries on the `retry` Monolog channel, and the container does not compile without it: declare it (`monolog: channels: ['retry']`), or register a `lancasters/monolog-helper-bundle` release that adds it.
 
 ### (Optional) Step 2: Add configuration
 

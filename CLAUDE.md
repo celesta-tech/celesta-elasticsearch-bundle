@@ -67,6 +67,11 @@ classmap). It is a fork of ONGR's bundle, published as `lancasters/elasticsearch
   `update`/`remove`, and bulk writes. `bulk()` / `persist()` only queue operations; nothing reaches Elasticsearch until
   `commit()`, which throws `BulkWithErrorsException` when any item fails. `find()` throws
   `Missing404Exception` for a missing ID (segment's tests rely on it), or returns null when the request ignores 404.
+- **Retries:** `IndexService::getClient()` builds the client with `Service/Retry/RetryingHandler` (DNS failures and
+  refused connections are retried), `SimpleConnectionPool` and `setRetries(0)`. The retry numbers and log lines are
+  copies of the CLS-4157 contract (`lancasters/constants`, `lancasters/monolog-helper-bundle`), so the bundle requires
+  no private package. The retry logger is `monolog.logger.retry`, a hard reference from `MappingPass`; the test kernel
+  defines it as a `NullLogger`.
 - **Results:** `DocumentIterator` (documents), `ArrayIterator` (arrays, `ArrayAccess`) and `RawIterator` (raw hits)
   share `AbstractResultsIterator`, which pages through scroll results and clears the scroll on destruct.
 - **Commands:** index create/drop/export/import and cache clear (`Command/`), backed by `ExportService` /

@@ -3,6 +3,10 @@ framework:
     secret: "SUPER-TOP-SECRET"
     test: ~
 
+services:
+    monolog.logger.retry:
+        class: Psr\Log\NullLogger
+
 ongr_elasticsearch:
     source_directories: 
         - /Tests/app/src #This parameters is when you have custom project source root, in this case tests has their own kernel and source directory.

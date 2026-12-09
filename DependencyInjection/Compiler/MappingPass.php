@@ -20,6 +20,7 @@ use ONGR\ElasticsearchBundle\Service\IndexService;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\DependencyInjection\Reference;
 
 class MappingPass implements CompilerPassInterface
 {
@@ -110,6 +111,7 @@ class MappingPass implements CompilerPassInterface
                     $converterDefinition,
                     $container->getDefinition('event_dispatcher'),
                     $indexSettings,
+                    new Reference('monolog.logger.retry'),
                     $container->getParameter(Configuration::ONGR_PROFILER_CONFIG)
                         ? $container->getDefinition('ongr.esb.tracer') : null
                 ]);

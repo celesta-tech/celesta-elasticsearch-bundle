@@ -14,6 +14,7 @@ namespace ONGR\ElasticsearchBundle\Service;
 use Elasticsearch\Client;
 use Elasticsearch\ClientBuilder;
 use Elasticsearch\Common\Exceptions\Missing404Exception;
+use Elasticsearch\ConnectionPool\SimpleConnectionPool;
 use ONGR\ElasticsearchBundle\Event\BulkEvent;
 use ONGR\ElasticsearchBundle\Event\CommitEvent;
 use ONGR\ElasticsearchBundle\Event\Events;
@@ -24,10 +25,12 @@ use ONGR\ElasticsearchBundle\Mapping\IndexSettings;
 use ONGR\ElasticsearchBundle\Result\ArrayIterator;
 use ONGR\ElasticsearchBundle\Result\DocumentIterator;
 use ONGR\ElasticsearchBundle\Result\RawIterator;
+use ONGR\ElasticsearchBundle\Service\Retry\RetryingHandler;
 use ONGR\ElasticsearchDSL\Query\TermLevel\IdsQuery;
 use ONGR\ElasticsearchDSL\Query\TermLevel\TermQuery;
 use ONGR\ElasticsearchDSL\Search;
 use ONGR\ElasticsearchDSL\Sort\FieldSort;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 class IndexService
@@ -43,6 +46,7 @@ class IndexService
         private readonly Converter $converter,
         private readonly EventDispatcherInterface $eventDispatcher,
         private IndexSettings $indexSettings,
+        private readonly LoggerInterface $retryLogger,
         private $tracer = null
     ) {
         $this->getClient();
@@ -69,6 +73,9 @@ class IndexService
         if (!$this->client) {
             $client = ClientBuilder::create();
             $client->setHosts($this->indexSettings->getHosts());
+            $client->setConnectionPool(SimpleConnectionPool::class);
+            $client->setRetries(0);
+            $client->setHandler(new RetryingHandler(ClientBuilder::defaultHandler(), $this->retryLogger));
             $this->tracer && $client->setTracer($this->tracer);
 //            $client->setLogger()
 

@@ -11,9 +11,12 @@
 
 namespace ONGR\ElasticsearchBundle\Tests\Functional\Service;
 
+use Elasticsearch\Common\Exceptions\Curl\CouldNotResolveHostException;
 use Elasticsearch\Common\Exceptions\Missing404Exception;
 use Elasticsearch\Common\Exceptions\ServerErrorResponseException;
 use GuzzleHttp\Ring\Future\CompletedFutureArray;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use ONGR\App\Document\DummyDocument;
 use ONGR\App\Entity\DummyDocumentInTheEntityDirectory;
 use ONGR\ElasticsearchBundle\Event\Events;
@@ -26,6 +29,7 @@ use ONGR\ElasticsearchBundle\Result\RawIterator;
 use ONGR\ElasticsearchBundle\Service\IndexService;
 use ONGR\ElasticsearchBundle\Test\AbstractElasticsearchTestCase;
 use ONGR\ElasticsearchDSL\Query\TermLevel\TermQuery;
+use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Stopwatch\Stopwatch;
 
@@ -321,7 +325,8 @@ class IndexServiceTest extends AbstractElasticsearchTestCase
             DummyDocument::class,
             new Converter(),
             $dispatcher,
-            new IndexSettings(DummyDocument::class, 'dummy', 'dummy', [], ['mock-handler:9200'])
+            new IndexSettings(DummyDocument::class, 'dummy', 'dummy', [], ['mock-handler:9200']),
+            new NullLogger()
         );
 
         try {
@@ -329,6 +334,38 @@ class IndexServiceTest extends AbstractElasticsearchTestCase
             self::fail('Expected a ServerErrorResponseException.');
         } catch (ServerErrorResponseException) {
             self::assertSame(['HEAD /dummy', 'PUT /dummy'], $requests);
+        }
+    }
+
+    public function testAFailedCallLeavesTheNextOneFreeToReachTheHost(): void
+    {
+        $handler = new TestHandler();
+        $index = new IndexService(
+            DummyDocument::class,
+            new Converter(),
+            new EventDispatcher(),
+            new IndexSettings(DummyDocument::class, 'dummy', 'dummy', [], ['nonexistent-host.invalid:9200']),
+            new Logger('retry', [$handler])
+        );
+
+        foreach ([1, 2] as $call) {
+            try {
+                $index->getClient()->info();
+                self::fail('Expected a CouldNotResolveHostException.');
+            } catch (CouldNotResolveHostException) {
+                $warnings = array_values(array_filter(
+                    $handler->getRecords(),
+                    static fn ($record): bool => 'Transient failure; retrying the call.' === $record['message']
+                ));
+                $outcomes = array_values(array_filter(
+                    $handler->getRecords(),
+                    static fn ($record): bool => 'Transient failure; the call gave up.' === $record['message']
+                ));
+
+                self::assertCount(3 * $call, $warnings);
+                self::assertCount($call, $outcomes);
+                self::assertSame(4, $outcomes[$call - 1]['context']['attempts']);
+            }
         }
     }
 

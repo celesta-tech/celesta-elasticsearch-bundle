@@ -48,9 +48,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PACKAGIST_TOKEN: ${{ secrets.CELESTA_COMPOSER_TOKEN }}
       - name: Setup Composer
-        uses: php-actions/composer@v6
-        with:
-          args: --ignore-platform-reqs
+        run: composer install --no-progress --no-interaction --ignore-platform-reqs
       - name: Wait for Elasticsearch
         run: |
           until curl -s http://localhost:9200/_cluster/health; do
