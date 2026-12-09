@@ -2,6 +2,8 @@ name: CI
 run-name: Run ${{ github.run_id }} of branch ${{ github.event.pull_request.head.ref || github.ref_name }}
 
 on:
+  # CLS-6079: lets CI be started on a branch (gh workflow run ci.yml --ref <branch>), as sdd-approve does.
+  workflow_dispatch:
   pull_request_review:
     types: [ submitted ]
   push:
@@ -17,7 +19,7 @@ concurrency:
 
 jobs:
   tests:
-    if: github.event.review.state == 'APPROVED' || github.event.pull_request.merged == true || github.event_name == 'push'
+    if: github.event.review.state == 'APPROVED' || github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true || github.event_name == 'push'
     runs-on: ubuntu-latest
     services:
       elasticsearch:
