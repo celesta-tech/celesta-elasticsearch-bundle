@@ -15,7 +15,7 @@ Celesta's fork of [ONGR's Elasticsearch bundle][1] for Symfony, published as `la
 
 | Package | Version |
 | --- | --- |
-| PHP | ^8.3 |
+| PHP | ^8.1 |
 | Symfony | 5.4+, 6.4+, 7.4+ |
 | Elasticsearch | 7 (`elasticsearch/elasticsearch` ^7.17.2) |
 
@@ -52,12 +52,11 @@ Enable the bundle in `config/bundles.php`:
 return [
     // ...
     Symfony\Bundle\MonologBundle\MonologBundle::class => ['all' => true],
-    LI\MonologHelperBundle\LIMonologHelperBundle::class => ['all' => true],
     ONGR\ElasticsearchBundle\ONGRElasticsearchBundle::class => ['all' => true],
 ];
 ```
 
-The bundle logs retries on the `retry` channel that `lancasters/monolog-helper-bundle` adds, and the container does not compile without it.
+The bundle logs retries on the `retry` Monolog channel, and the container does not compile without it: declare it (`monolog: channels: ['retry']`), or register a `lancasters/monolog-helper-bundle` release that adds it.
 
 ### (Optional) Step 2: Add configuration
 
